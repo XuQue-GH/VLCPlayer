@@ -67,6 +67,11 @@ struct HomeView: View {
         .fullScreenCover(item: $playerRequest) { request in
             PlayerScreen(items: request.items, startIndex: request.startIndex)
         }
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-smokePlayer") {
+                openSample()
+            }
+        }
         .onOpenURL { url in
             Task {
                 if let item = await library.importSingle(url) {

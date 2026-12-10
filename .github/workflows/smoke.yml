@@ -1,0 +1,71 @@
+name: Smoke test VLCPlayer
+
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          uname -m
+
+      - name: Install tools
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v pod >/dev/null || brew install cocoapods
+
+      - name: Generate project and install pods
+        run: |
+          xcodegen generate
+          pod install
+
+      - name: Build simulator app
+        run: |
+          set -e
+          xcodebuild \
+            -workspace VLCPlayer.xcworkspace \
+            -scheme VLCPlayer \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=latest' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Boot simulator and install
+        run: |
+          set -e
+          DEVICE="iPhone 16 Pro"
+          xcrun simctl boot "$DEVICE" || true
+          open -a Simulator
+          xcrun simctl bootstatus "$DEVICE" -b
+          APP="build-sim/Build/Products/Debug-iphonesimulator/VLCPlayer.app"
+          test -d "$APP"
+          xcrun simctl install "$DEVICE" "$APP"
+          xcrun simctl terminate "$DEVICE" com.personal.vlcplayer || true
+          xcrun simctl launch "$DEVICE" com.personal.vlcplayer
+          sleep 5
+          xcrun simctl io "$DEVICE" screenshot smoke-home.png
+          xcrun simctl terminate "$DEVICE" com.personal.vlcplayer || true
+          xcrun simctl launch --console "$DEVICE" com.personal.vlcplayer -smokePlayer > launch.log 2>&1 &
+          sleep 10
+          xcrun simctl io "$DEVICE" screenshot smoke-player.png
+          ls -lh smoke-home.png smoke-player.png
+          tail -40 launch.log || true
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: vlcplayer-smoke
+          path: |
+            smoke-home.png
+            smoke-player.png
+            launch.log
+          if-no-files-found: error
