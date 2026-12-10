@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 
 /// 播放页把控件显隐同步给根控制器，由根控制器决定状态栏和 Home 横条。
-final class ChromeState: ObservableObject {
+final class ChromeState {
     var onChange: ((Bool) -> Void)?
 
-    @Published var hidden = false {
+    var hidden = false {
         didSet {
             guard oldValue != hidden else { return }
             onChange?(hidden)

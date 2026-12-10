@@ -75,7 +75,7 @@ struct PlayerStage: View {
     let item: VideoItem
     let playlist: [VideoItem]
     let index: Int
-    @ObservedObject var chromeState: ChromeState
+    let chromeState: ChromeState
     let onClose: () -> Void
     let onSelect: (Int) -> Void
     let onNext: () -> Void

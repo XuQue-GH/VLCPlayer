@@ -43,8 +43,9 @@ jobs:
         run: |
           set -e
           UDID=${{ steps.pick.outputs.udid }}
-          timeout 240 xcrun simctl boot "$UDID" || true
-          timeout 300 xcrun simctl bootstatus "$UDID" -b || true
+          xcrun simctl boot "$UDID" || true
+          open -a Simulator || true
+          xcrun simctl bootstatus "$UDID" -b
           xcrun simctl list devices booted
 
       - name: Screenshots
