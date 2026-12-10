@@ -49,7 +49,7 @@ struct HomeView: View {
         }
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [.audiovisualContent],
+            allowedContentTypes: importContentTypes,
             allowsMultipleSelection: true
         ) { result in
             switch result {
@@ -70,6 +70,10 @@ struct HomeView: View {
         .onChange(of: photoSelections) { selections in
             guard !selections.isEmpty else { return }
             importPhotos(selections)
+        }
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active, !importing else { return }
+            Task { await library.refresh() }
         }
         .fullScreenCover(item: $playerRequest) { request in
             PlayerScreen(items: request.items, startIndex: request.startIndex)
@@ -99,6 +103,16 @@ struct HomeView: View {
         }
         .statusBarHidden(false)
         .persistentSystemOverlays(.automatic)
+    }
+
+    private var importContentTypes: [UTType] {
+        var types: [UTType] = [.audiovisualContent]
+        for ext in ["mkv", "webm"] {
+            if let type = UTType(filenameExtension: ext), !types.contains(type) {
+                types.append(type)
+            }
+        }
+        return types
     }
 
     private var header: some View {
@@ -329,7 +343,7 @@ struct HomeView: View {
                 }
             }
 
-            let items = await library.importURLs(tempURLs)
+            let items = await library.importURLs(tempURLs, moveTemporaryFiles: true)
             for url in tempURLs {
                 try? FileManager.default.removeItem(at: url)
             }

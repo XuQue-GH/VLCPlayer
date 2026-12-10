@@ -62,28 +62,21 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    func importURLs(_ urls: [URL]) async -> [VideoItem] {
+    func importURLs(_ urls: [URL], moveTemporaryFiles: Bool = false) async -> [VideoItem] {
         var imported: [VideoItem] = []
-        for source in urls {
-            let access = source.startAccessingSecurityScopedResource()
-            defer {
-                if access { source.stopAccessingSecurityScopedResource() }
-            }
+        let folder = folderURL
 
+        for source in urls {
             do {
-                let destination = try destinationURL(for: source.lastPathComponent)
-                if source.standardizedFileURL != destination.standardizedFileURL {
-                    if fileManager.fileExists(atPath: destination.path) {
-                        try fileManager.removeItem(at: destination)
-                    }
-                    try fileManager.copyItem(at: source, to: destination)
-                    try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path)
-                }
+                let destination = try await Task.detached(priority: .userInitiated) {
+                    try Self.placeFile(source, in: folder, move: moveTemporaryFiles)
+                }.value
                 imported.append(await makeItem(destination))
             } catch {
                 errorMessage = "导入失败：\(error.localizedDescription)"
             }
         }
+
         await refresh()
         return imported
     }
@@ -135,18 +128,48 @@ final class LibraryStore: ObservableObject {
         )
     }
 
-    private func destinationURL(for filename: String) throws -> URL {
-        let clean = filename.isEmpty ? "video" : filename
-        let base = (clean as NSString).deletingPathExtension
-        let ext = (clean as NSString).pathExtension
-        var candidate = folderURL.appendingPathComponent(clean)
+    private nonisolated static func placeFile(
+        _ source: URL,
+        in folder: URL,
+        move: Bool
+    ) throws -> URL {
+        let fileManager = FileManager.default
+        let access = source.startAccessingSecurityScopedResource()
+        defer {
+            if access { source.stopAccessingSecurityScopedResource() }
+        }
+
+        let sourceURL = source.resolvingSymlinksInPath().standardizedFileURL
+        let folderURL = folder.resolvingSymlinksInPath().standardizedFileURL
+
+        if sourceURL.deletingLastPathComponent() == folderURL,
+           fileManager.fileExists(atPath: sourceURL.path) {
+            return sourceURL
+        }
+
+        let clean = sourceURL.lastPathComponent.isEmpty ? "video" : sourceURL.lastPathComponent
+        let nsName = clean as NSString
+        let base = nsName.deletingPathExtension
+        let ext = nsName.pathExtension
+        var destination = folderURL.appendingPathComponent(clean)
         var index = 2
-        while fileManager.fileExists(atPath: candidate.path) {
+        while fileManager.fileExists(atPath: destination.path) {
             let nextName = ext.isEmpty ? "\(base) \(index)" : "\(base) \(index).\(ext)"
-            candidate = folderURL.appendingPathComponent(nextName)
+            destination = folderURL.appendingPathComponent(nextName)
             index += 1
         }
-        return candidate
+
+        if move {
+            do {
+                try fileManager.moveItem(at: sourceURL, to: destination)
+            } catch {
+                try fileManager.copyItem(at: sourceURL, to: destination)
+            }
+        } else {
+            try fileManager.copyItem(at: sourceURL, to: destination)
+        }
+        try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path)
+        return destination
     }
 }
 
@@ -164,7 +187,15 @@ final class ThumbnailLoader: ObservableObject {
             generator.maximumSize = CGSize(width: 640, height: 360)
             generator.requestedTimeToleranceBefore = CMTime(seconds: 0.5, preferredTimescale: 600)
             generator.requestedTimeToleranceAfter = CMTime(seconds: 0.5, preferredTimescale: 600)
-            let time = CMTime(seconds: 1.0, preferredTimescale: 600)
+
+            var seconds = 0.0
+            if let duration = try? await asset.load(.duration) {
+                let total = CMTimeGetSeconds(duration)
+                if total.isFinite, total > 0 {
+                    seconds = min(1.0, total / 2)
+                }
+            }
+            let time = CMTime(seconds: seconds, preferredTimescale: 600)
             if let result = try? await generator.image(at: time) {
                 guard !Task.isCancelled else { return }
                 self?.image = UIImage(cgImage: result.image)

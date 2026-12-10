@@ -76,6 +76,7 @@ struct PlayerStage: View {
     let onNext: () -> Void
     let onPrevious: () -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var engine: PlayerEngine
     @StateObject private var scrubPreview: ScrubPreviewStore
     @State private var controlsVisible = true
@@ -172,7 +173,7 @@ struct PlayerStage: View {
         }
         .background(Color.black)
         .statusBarHidden(!controlsVisible)
-        .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
+        .persistentSystemOverlays(controlsVisible ? .visible : .hidden)
         .onAppear {
             engine.onEnd = { handleEnd() }
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
@@ -188,10 +189,26 @@ struct PlayerStage: View {
         }
         .onChange(of: engine.isPlaying) { playing in
             if playing {
-                scheduleHide()
+                if !locked { scheduleHide() }
             } else {
                 cancelHide()
-                withAnimation(.easeOut(duration: 0.18)) { controlsVisible = true }
+                if !locked {
+                    withAnimation(.easeOut(duration: 0.18)) { controlsVisible = true }
+                }
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            switch phase {
+            case .background:
+                engine.pauseForBackground()
+                if !locked {
+                    cancelHide()
+                    withAnimation(.easeOut(duration: 0.18)) { controlsVisible = true }
+                }
+            case .active:
+                engine.reactivateAudio()
+            default:
+                break
             }
         }
         .onChange(of: engine.duration) { newDuration in
@@ -200,7 +217,9 @@ struct PlayerStage: View {
         .onChange(of: engine.status) { newStatus in
             if newStatus == .ended || newStatus == .failed {
                 cancelHide()
-                withAnimation(.easeOut(duration: 0.18)) { controlsVisible = true }
+                if !locked {
+                    withAnimation(.easeOut(duration: 0.18)) { controlsVisible = true }
+                }
             }
         }
         .sheet(isPresented: $showPlaylist) {
@@ -380,7 +399,7 @@ struct PlayerStage: View {
                     VStack(spacing: 4) {
                         Image(systemName: loopMode.icon)
                             .font(.system(size: 15, weight: .semibold))
-                        Text(loopMode == .one ? "单个" : loopMode == .all ? "列表" : "循环")
+                        Text(loopMode == .one ? "单个" : loopMode == .all ? "列表" : "关闭")
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(VLCTheme.textDim)
                     }
@@ -389,12 +408,12 @@ struct PlayerStage: View {
 
                 utilityButton {
                     engine.toggleMute()
-                    flash(engine.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                          engine.isMuted ? "已静音" : "已取消静音")
+                    flash(soundIsMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                          soundIsMuted ? "已静音" : "已取消静音")
                     bump()
                 } label: {
                     VStack(spacing: 4) {
-                        Image(systemName: engine.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        Image(systemName: soundIsMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .font(.system(size: 15, weight: .semibold))
                         Text("声音")
                             .font(.system(size: 9, weight: .medium))
@@ -431,10 +450,19 @@ struct PlayerStage: View {
     }
 
     private var speedLabel: String {
-        if abs(engine.speed - round(engine.speed)) < 0.01 {
-            return "\(Int(engine.speed))×"
+        switch engine.speed {
+        case 0.5: return "0.5×"
+        case 0.75: return "0.75×"
+        case 1.0: return "1×"
+        case 1.25: return "1.25×"
+        case 1.5: return "1.5×"
+        case 2.0: return "2×"
+        default: return String(format: "%.2f×", engine.speed)
         }
-        return String(format: "%.2g×", engine.speed)
+    }
+
+    private var soundIsMuted: Bool {
+        engine.isMuted || engine.volume == 0
     }
 
     private var loadingView: some View {
@@ -676,7 +704,9 @@ struct PlayerStage: View {
             }
         case .off:
             cancelHide()
-            withAnimation(.easeOut(duration: 0.2)) { controlsVisible = true }
+            if !locked {
+                withAnimation(.easeOut(duration: 0.2)) { controlsVisible = true }
+            }
         }
     }
 

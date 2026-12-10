@@ -52,6 +52,8 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     private var stopping = false
     private var lastPosition: Double = 0
     private var wasPlaying = false
+    private var lastAudibleVolume = 100
+    private var interruptionObserver: NSObjectProtocol?
 
     private static let speedKey = "vlcplayer.speed"
 
@@ -68,12 +70,32 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         player.delegate = self
         player.scaleFactor = 0
         player.media = VLCMedia(url: url)
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let raw = (note.userInfo?[AVAudioSession.interruptionTypeKey] as? NSNumber)?.uintValue,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            switch type {
+            case .began:
+                self.pauseForBackground()
+            case .ended:
+                self.reactivateAudio()
+            @unknown default:
+                break
+            }
+        }
     }
 
     deinit {
         timer?.invalidate()
         stopping = true
         player.stop()
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+        }
     }
 
     func start() {
@@ -186,14 +208,34 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         let next = Int(max(0, min(100, value)))
         volume = next
         player.audio?.volume = Int32(next)
-        if isMuted, next > 0 {
-            isMuted = false
+        if next > 0 {
+            lastAudibleVolume = next
+            if isMuted { isMuted = false }
         }
     }
 
     func toggleMute() {
-        isMuted.toggle()
-        player.audio?.isMuted = isMuted
+        if isMuted || volume == 0 {
+            isMuted = false
+            if volume == 0 {
+                volume = lastAudibleVolume > 0 ? lastAudibleVolume : 80
+            }
+        } else {
+            lastAudibleVolume = volume
+            isMuted = true
+        }
+    }
+
+    func pauseForBackground() {
+        guard player.isPlaying else { return }
+        player.pause()
+        status = .paused
+        isPlaying = false
+        isBuffering = false
+    }
+
+    func reactivateAudio() {
+        activateAudio()
     }
 
     func cycleSpeed() {
@@ -237,6 +279,7 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
                 self.isPlaying = true
                 self.isBuffering = false
                 self.errorText = nil
+                self.applyPlaybackPreferences()
             case .paused:
                 self.status = .paused
                 self.isPlaying = false
@@ -336,6 +379,12 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         let widthScale = (view.bounds.width * screenScale) / videoSize.width
         let heightScale = (view.bounds.height * screenScale) / videoSize.height
         player.scaleFactor = Float(max(widthScale, heightScale))
+    }
+
+    private func applyPlaybackPreferences() {
+        player.rate = speed
+        player.audio?.volume = Int32(max(0, min(100, volume)))
+        player.audio?.isMuted = isMuted
     }
 
     private func activateAudio() {

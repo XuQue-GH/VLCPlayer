@@ -221,6 +221,8 @@ final class ScrubPreviewStore: ObservableObject {
     private var exactGenerator: AVAssetImageGenerator?
     private var coarseCache: [Int: UIImage] = [:]
     private var exactCache: [Int: UIImage] = [:]
+    private var exactOrder: [Int] = []
+    private let exactLimit = 28
     private var warmTask: Task<Void, Never>?
     private var exactTask: Task<Void, Never>?
     private var latestKey: Int?
@@ -277,7 +279,7 @@ final class ScrubPreviewStore: ObservableObject {
             guard let result = try? await exactGenerator.image(at: target) else { return }
             guard !Task.isCancelled else { return }
             let frame = UIImage(cgImage: result.image)
-            self.exactCache[key] = frame
+            self.storeExact(frame, for: key)
             if self.latestKey == key {
                 self.image = frame
             }
@@ -304,6 +306,16 @@ final class ScrubPreviewStore: ObservableObject {
                 self.coarseCache[bucket] = UIImage(cgImage: result.image)
                 self.publishNearest()
             }
+        }
+    }
+
+    private func storeExact(_ frame: UIImage, for key: Int) {
+        if exactCache.updateValue(frame, forKey: key) == nil {
+            exactOrder.append(key)
+        }
+        while exactOrder.count > exactLimit {
+            let oldest = exactOrder.removeFirst()
+            exactCache.removeValue(forKey: oldest)
         }
     }
 
