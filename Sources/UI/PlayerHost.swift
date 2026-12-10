@@ -35,13 +35,9 @@ final class PlayerHostController: UIHostingController<PlayerScreen> {
         modalPresentationCapturesStatusBarAppearance = true
         view.backgroundColor = .black
 
-        state.onChange = { [weak self] hidden in
-            guard let self else { return }
-            self.setNeedsStatusBarAppearanceUpdate()
-            self.setNeedsUpdateOfHomeIndicatorAutoHidden()
-            self.presentingViewController?.setNeedsStatusBarAppearanceUpdate()
-            self.presentingViewController?.setNeedsUpdateOfHomeIndicatorAutoHidden()
-        }
+        // iOS 16 上状态栏隐藏后再次显示会卡住（系统级问题，见 Apple 论坛 739309），
+        // 因此播放期间不再隐藏系统状态栏，控件仍然自动隐藏。
+        state.onChange = nil
     }
 
     @available(*, unavailable)
@@ -49,10 +45,9 @@ final class PlayerHostController: UIHostingController<PlayerScreen> {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override var prefersStatusBarHidden: Bool { chrome.hidden }
+    override var prefersStatusBarHidden: Bool { false }
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
-    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .fade }
-    override var prefersHomeIndicatorAutoHidden: Bool { chrome.hidden }
+    override var prefersHomeIndicatorAutoHidden: Bool { false }
 
     override var childForStatusBarHidden: UIViewController? { nil }
     override var childForStatusBarStyle: UIViewController? { nil }
