@@ -642,6 +642,7 @@ struct PlayerStage: View {
     private func probeTogglesIfNeeded() {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-probeToggle") else { return }
+        loopRaw = PlayerLoopMode.one.rawValue
         DispatchQueue.main.asyncAfter(deadline: .now() + 9) { toggleControls() }
         #endif
     }
