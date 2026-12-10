@@ -10,9 +10,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain
-        run: xcodebuild -version
-
       - name: Install tools
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
@@ -33,22 +30,28 @@ jobs:
             -derivedDataPath build-sim \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 
-      - name: Run probe
+      - name: Pick device
+        id: pick
+        run: |
+          set -e
+          xcrun simctl list devices available | grep iPhone | head -10
+          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "UDID=$UDID"
+
+      - name: Boot device
+        run: |
+          set -e
+          UDID=${{ steps.pick.outputs.udid }}
+          timeout 240 xcrun simctl boot "$UDID" || true
+          timeout 300 xcrun simctl bootstatus "$UDID" -b || true
+          xcrun simctl list devices booted
+
+      - name: Screenshots
         run: |
           set -x
-          xcrun simctl list devices available | head -40
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']
-          for k,v in d.items():
-              for dev in v:
-                  if dev.get('isAvailable') and dev['name'].startswith('iPhone'):
-                      print(dev['udid']); raise SystemExit
-          ")
-          echo "UDID=$UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          UDID=${{ steps.pick.outputs.udid }}
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/VLCPlayer.app
           xcrun simctl launch "$UDID" com.personal.vlcplayer -smokePlayer -probeToggle
           sleep 3
