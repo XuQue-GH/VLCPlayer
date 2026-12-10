@@ -1,0 +1,72 @@
+name: Probe status bar ARM
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v pod >/dev/null || brew install cocoapods
+
+      - name: Generate project
+        run: |
+          xcodegen generate
+          pod install
+
+      - name: Build simulator app
+        run: |
+          xcodebuild -workspace VLCPlayer.xcworkspace -scheme VLCPlayer \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Pick device
+        id: pick
+        run: |
+          set -e
+          xcrun simctl list devices available | grep iPhone | head -10
+          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "UDID=$UDID"
+
+      - name: Boot device
+        run: |
+          set -e
+          UDID=${{ steps.pick.outputs.udid }}
+          xcrun simctl boot "$UDID" || true
+          open -a Simulator || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices booted
+
+      - name: Screenshots
+        run: |
+          set -x
+          UDID=${{ steps.pick.outputs.udid }}
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/VLCPlayer.app
+          xcrun simctl launch "$UDID" com.personal.vlcplayer -smokePlayer -probeToggle
+          sleep 3
+          xcrun simctl io "$UDID" screenshot vis.png
+          sleep 5
+          xcrun simctl io "$UDID" screenshot hidden.png
+          sleep 3
+          xcrun simctl io "$UDID" screenshot back.png
+          sleep 6
+          xcrun simctl io "$UDID" screenshot after.png
+          ls -lh *.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-shots
+          path: "*.png"
+          if-no-files-found: error

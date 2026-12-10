@@ -51,7 +51,17 @@ final class PlayerPresenter {
 
     func present(request: PlaylistRequest, onClose: @escaping () -> Void) {
         guard !busy, host == nil else { return }
-        guard let root = RootInstaller.container() else { return }
+        attemptPresent(request: request, onClose: onClose, remaining: 6)
+    }
+
+    private func attemptPresent(request: PlaylistRequest, onClose: @escaping () -> Void, remaining: Int) {
+        guard let root = RootInstaller.container() else {
+            guard remaining > 0 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                self.attemptPresent(request: request, onClose: onClose, remaining: remaining - 1)
+            }
+            return
+        }
 
         busy = true
         let controller = PlayerHostController(request: request) { [weak self] in
