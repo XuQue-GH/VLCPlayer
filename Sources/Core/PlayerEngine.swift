@@ -134,11 +134,26 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     }
 
     func replay() {
-        player.time = VLCTime(int: 0)
-        player.play()
+        // VLC 播放结束后直接 play() 不一定会重新开始，必须重建 media。
+        stopping = true
+        player.stop()
+        player.media = VLCMedia(url: url)
+
+        stopping = false
+        errorText = nil
         currentTime = 0
-        status = .playing
+        lastPosition = 0
+        wasPlaying = false
         isPlaying = true
+        isBuffering = true
+        status = .opening
+
+        player.rate = speed
+        applyFitMode()
+        player.play()
+        if timer == nil {
+            startTimer()
+        }
     }
 
     func skip(_ seconds: Double) {
