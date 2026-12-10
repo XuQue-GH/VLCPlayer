@@ -643,7 +643,7 @@ struct PlayerStage: View {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-probeToggle") else { return }
         loopRaw = PlayerLoopMode.one.rawValue
-        for step in stride(from: 6.0, through: 40.0, by: 6.0) {
+        for step in stride(from: 5.0, through: 60.0, by: 4.0) {
             DispatchQueue.main.asyncAfter(deadline: .now() + step) { toggleControls() }
         }
         #endif

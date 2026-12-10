@@ -53,16 +53,12 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiBars 3 --cellularBars 4 --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/VLCPlayer.app
           xcrun simctl launch "$UDID" com.personal.vlcplayer -smokePlayer -probeToggle
-          sleep 8
-          xcrun simctl io "$UDID" screenshot t08.png
-          sleep 6
-          xcrun simctl io "$UDID" screenshot t14.png
-          sleep 6
-          xcrun simctl io "$UDID" screenshot t20.png
-          sleep 6
-          xcrun simctl io "$UDID" screenshot t26.png
-          sleep 6
-          xcrun simctl io "$UDID" screenshot t32.png
+          sleep 10
+          xcrun simctl io "$UDID" screenshot a.png
+          sleep 4
+          xcrun simctl io "$UDID" screenshot b.png
+          sleep 4
+          xcrun simctl io "$UDID" screenshot c.png
           ls -lh *.png
 
       - uses: actions/upload-artifact@v4
