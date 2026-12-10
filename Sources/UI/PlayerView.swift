@@ -618,25 +618,19 @@ struct PlayerStage: View {
     // MARK: - Gestures
 
     private func gestureLayer(size: CGSize) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(
-                SpatialTapGesture(count: 2)
-                    .exclusively(before: SpatialTapGesture(count: 1))
-                    .onEnded { value in
-                        switch value {
-                        case .first(let tap):
-                            handleDoubleTap(at: tap.location, size: size)
-                        case .second:
-                            toggleControls()
-                        }
-                    }
+        ZStack {
+            TapCatcher(
+                onSingleTap: { toggleControls() },
+                onDoubleTap: { point in handleDoubleTap(at: point, size: size) }
             )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12, coordinateSpace: .local)
-                    .onChanged { value in dragChanged(value, size: size) }
-                    .onEnded { value in dragEnded(value, size: size) }
-            )
+            Color.clear
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                        .onChanged { value in dragChanged(value, size: size) }
+                        .onEnded { value in dragEnded(value, size: size) }
+                )
+        }
     }
 
     private func probeTogglesIfNeeded() {
