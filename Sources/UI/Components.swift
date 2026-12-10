@@ -125,8 +125,7 @@ struct ScrubBar: View {
                         .zIndex(4)
                 }
             }
-        }
-        .animation(.easeOut(duration: 0.12), value: dragging)
+            .animation(.easeOut(duration: 0.12), value: dragging)
             .frame(height: proxy.size.height)
             .contentShape(Rectangle())
             .gesture(
