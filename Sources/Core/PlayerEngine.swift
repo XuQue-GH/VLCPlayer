@@ -355,6 +355,11 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     func mediaPlayerTimeChanged(_ aNotification: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            // 结束态拖动会重建媒体，重建瞬间 VLC 会先报 0，这里忽略，避免画面跳回开头。
+            if let lock = self.timeLockUntil {
+                if Date() < lock { return }
+                self.timeLockUntil = nil
+            }
             let time = Double(self.player.time.intValue) / 1000
             if time.isFinite, time >= 0 {
                 self.currentTime = time
