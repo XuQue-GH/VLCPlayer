@@ -35,10 +35,13 @@ private struct PlayerHUD: Equatable {
 struct PlayerScreen: View {
     let items: [VideoItem]
     @State private var index: Int
-    @Environment(\.dismiss) private var dismiss
+    let chromeState: ChromeState
+    let onClose: () -> Void
 
-    init(items: [VideoItem], startIndex: Int) {
+    init(items: [VideoItem], startIndex: Int, chromeState: ChromeState, onClose: @escaping () -> Void) {
         self.items = items
+        self.chromeState = chromeState
+        self.onClose = onClose
         _index = State(initialValue: min(max(0, startIndex), max(0, items.count - 1)))
     }
 
@@ -50,7 +53,8 @@ struct PlayerScreen: View {
                     item: items[index],
                     playlist: items,
                     index: index,
-                    onClose: { dismiss() },
+                    chromeState: chromeState,
+                    onClose: onClose,
                     onSelect: { next in index = next },
                     onNext: {
                         guard items.count > 1 else { return }
@@ -71,6 +75,7 @@ struct PlayerStage: View {
     let item: VideoItem
     let playlist: [VideoItem]
     let index: Int
+    @ObservedObject var chromeState: ChromeState
     let onClose: () -> Void
     let onSelect: (Int) -> Void
     let onNext: () -> Void
@@ -100,6 +105,7 @@ struct PlayerStage: View {
         item: VideoItem,
         playlist: [VideoItem],
         index: Int,
+        chromeState: ChromeState,
         onClose: @escaping () -> Void,
         onSelect: @escaping (Int) -> Void,
         onNext: @escaping () -> Void,
@@ -108,6 +114,7 @@ struct PlayerStage: View {
         self.item = item
         self.playlist = playlist
         self.index = index
+        self.chromeState = chromeState
         self.onClose = onClose
         self.onSelect = onSelect
         self.onNext = onNext
@@ -172,9 +179,11 @@ struct PlayerStage: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .background(Color.black)
-        .statusBarHidden(!controlsVisible)
-        .persistentSystemOverlays(controlsVisible ? .visible : .hidden)
+        .onChange(of: controlsVisible) { visible in
+            chromeState.hidden = !visible
+        }
         .onAppear {
+            chromeState.hidden = !controlsVisible
             engine.onEnd = { handleEnd() }
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
             engine.start()
@@ -182,6 +191,7 @@ struct PlayerStage: View {
             scheduleHide(after: 3.6)
         }
         .onDisappear {
+            chromeState.hidden = false
             cancelHide()
             hudTask?.cancel()
             engine.onEnd = nil

@@ -75,8 +75,11 @@ struct HomeView: View {
             guard phase == .active, !importing else { return }
             Task { await library.refresh() }
         }
-        .fullScreenCover(item: $playerRequest) { request in
-            PlayerScreen(items: request.items, startIndex: request.startIndex)
+        .onChange(of: playerRequest?.id) { _ in
+            guard let request = playerRequest else { return }
+            PlayerPresenter.shared.present(request: request) {
+                playerRequest = nil
+            }
         }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-smokePlayer") {
