@@ -97,6 +97,8 @@ struct HomeView: View {
         } message: {
             Text(library.errorMessage ?? "")
         }
+        .statusBarHidden(false)
+        .persistentSystemOverlays(.automatic)
     }
 
     private var header: some View {

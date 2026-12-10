@@ -64,8 +64,6 @@ struct PlayerScreen: View {
                 .id(items[index].id)
             }
         }
-        .statusBarHidden(true)
-        .persistentSystemOverlays(.hidden)
     }
 }
 
@@ -173,6 +171,8 @@ struct PlayerStage: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .background(Color.black)
+        .statusBarHidden(!controlsVisible)
+        .persistentSystemOverlays(controlsVisible ? .automatic : .hidden)
         .onAppear {
             engine.onEnd = { handleEnd() }
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
