@@ -82,7 +82,6 @@ struct HomeView: View {
             }
         }
         .onAppear {
-            DispatchQueue.main.async { RootInstaller.installIfNeeded() }
             if ProcessInfo.processInfo.arguments.contains("-smokePlayer") {
                 openSample()
             }
