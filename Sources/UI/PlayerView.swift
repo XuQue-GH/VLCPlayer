@@ -79,6 +79,7 @@ struct PlayerStage: View {
     let onPrevious: () -> Void
 
     @StateObject private var engine: PlayerEngine
+    @StateObject private var scrubPreview: ScrubPreviewStore
     @State private var controlsVisible = true
     @State private var locked = false
     @State private var showPlaylist = false
@@ -115,6 +116,7 @@ struct PlayerStage: View {
         _engine = StateObject(
             wrappedValue: PlayerEngine(url: item.url, fallbackDuration: item.duration)
         )
+        _scrubPreview = StateObject(wrappedValue: ScrubPreviewStore(url: item.url))
     }
 
     private var loopMode: PlayerLoopMode {
@@ -175,6 +177,7 @@ struct PlayerStage: View {
             engine.onEnd = { handleEnd() }
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
             engine.start()
+            scrubPreview.prepare(duration: displayDuration)
             scheduleHide(after: 3.6)
         }
         .onDisappear {
@@ -190,6 +193,9 @@ struct PlayerStage: View {
                 cancelHide()
                 withAnimation(.easeOut(duration: 0.18)) { controlsVisible = true }
             }
+        }
+        .onChange(of: engine.duration) { newDuration in
+            scrubPreview.prepare(duration: newDuration > 0 ? newDuration : displayDuration)
         }
         .onChange(of: engine.status) { newStatus in
             if newStatus == .ended || newStatus == .failed {
@@ -285,14 +291,19 @@ struct PlayerStage: View {
             ScrubBar(
                 progress: progress,
                 enabled: displayDuration > 0,
+                previewImage: scrubPreview.image,
+                previewTime: VLCTheme.clock(displayTime),
                 onScrub: { ratio in
-                    dragPreview = ratio * displayDuration
+                    let target = ratio * displayDuration
+                    dragPreview = target
                     cancelHide()
+                    scrubPreview.update(time: target, duration: displayDuration)
                 },
                 onCommit: { ratio in
                     let target = ratio * displayDuration
                     engine.seek(to: target)
                     dragPreview = nil
+                    scrubPreview.endScrub()
                     bump()
                 }
             )
