@@ -19,10 +19,17 @@ jobs:
           uname -m
 
       - name: Install XcodeGen and CocoaPods
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          command -v xcodegen >/dev/null || brew install xcodegen
-          command -v pod >/dev/null || brew install cocoapods
-          pod --version
+          set -e
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
+          if ! command -v pod >/dev/null; then
+            brew install cocoapods
+          fi
 
       - name: Generate project
         run: xcodegen generate
