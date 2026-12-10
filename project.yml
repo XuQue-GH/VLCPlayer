@@ -21,7 +21,7 @@ targets:
         CFBundleLocalizations:
           - zh-Hans
         CFBundleShortVersionString: "0.4.3"
-        CFBundleVersion: "9"
+        CFBundleVersion: "10"
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -31,6 +31,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIRequiresFullScreen: true
+        UIViewControllerBasedStatusBarAppearance: true
         NSPhotoLibraryUsageDescription: 从相册导入视频时需要读取你选中的视频。
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -67,7 +68,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.vlcplayer
         MARKETING_VERSION: "0.4.3"
-        CURRENT_PROJECT_VERSION: "9"
+        CURRENT_PROJECT_VERSION: "10"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: ""
