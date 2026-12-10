@@ -50,6 +50,7 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     private var timer: Timer?
     private var started = false
     private var stopping = false
+    private var timeLockUntil: Date?
     private var lastPosition: Double = 0
     private var wasPlaying = false
     private var lastAudibleVolume = 100
@@ -197,10 +198,55 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         } else {
             target = max(0, seconds)
         }
+
+        // 播放结束后 VLC 处于 ended 状态，直接赋 time 会被忽略，
+        // 下一次 tick 又把 currentTime 拉回末尾，表现为拖动进度条没反应。
+        // 处理方式与重播一致：重建 media，开始播放后再定位，最后停在目标帧。
+        if status == .ended {
+            seekFromEnded(to: target)
+            return
+        }
+
         player.time = VLCTime(int: Int32(target * 1000))
         currentTime = target
-        if status == .ended {
-            status = .paused
+    }
+
+    private func seekFromEnded(to target: Double) {
+        stopping = true
+        player.stop()
+        player.media = VLCMedia(url: url)
+        stopping = false
+
+        errorText = nil
+        status = .opening
+        isBuffering = true
+        currentTime = target
+        lastPosition = duration > 0 ? min(max(target / duration, 0), 1) : 0
+        isPlaying = true
+
+        player.rate = speed
+        applyFitMode()
+        player.play()
+        if timer == nil {
+            startTimer()
+        }
+        timeLockUntil = Date().addingTimeInterval(1.2)
+
+        // VLC 只有在开始播放后才接受定位，定位两次保证生效，然后停在目标位置。
+        let applySeek = { [weak self] in
+            guard let self else { return }
+            self.player.time = VLCTime(int: Int32(target * 1000))
+            self.currentTime = target
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: applySeek)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self else { return }
+            self.player.time = VLCTime(int: Int32(target * 1000))
+            self.player.pause()
+            self.status = .paused
+            self.isPlaying = false
+            self.isBuffering = false
+            self.currentTime = target
         }
     }
 
@@ -325,9 +371,13 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     }
 
     private func tick() {
-        let seconds = Double(player.time.intValue) / 1000
-        if seconds.isFinite, seconds >= 0 {
-            currentTime = seconds
+        let locked = timeLockUntil.map { Date() < $0 } ?? false
+        if !locked {
+            timeLockUntil = nil
+            let seconds = Double(player.time.intValue) / 1000
+            if seconds.isFinite, seconds >= 0 {
+                currentTime = seconds
+            }
         }
 
         let length = Double(player.media?.length.intValue ?? 0) / 1000
