@@ -20,7 +20,9 @@ jobs:
 
       - name: Install XcodeGen and CocoaPods
         run: |
-          brew install xcodegen cocoapods
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v pod >/dev/null || brew install cocoapods
+          pod --version
 
       - name: Generate project
         run: xcodegen generate
