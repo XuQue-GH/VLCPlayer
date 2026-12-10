@@ -201,7 +201,7 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
 
         // 播放结束后 VLC 处于 ended 状态，直接赋 time 会被忽略，
         // 下一次 tick 又把 currentTime 拉回末尾，表现为拖动进度条没反应。
-        // 处理方式与重播一致：重建 media，开始播放后再定位，最后停在目标帧。
+        // 处理方式与重播一致：重建 media，开始播放后再定位，定位成功即继续播放。
         if status == .ended {
             seekFromEnded(to: target)
             return
@@ -232,21 +232,25 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         }
         timeLockUntil = Date().addingTimeInterval(1.2)
 
-        // VLC 只有在开始播放后才接受定位，定位两次保证生效，然后停在目标位置。
+        // VLC 只有在开始播放后才接受定位，定位两次保证生效。
+        // 定位成功后保持播放（不暂停），与播完后点播放键的体验一致。
         let applySeek = { [weak self] in
             guard let self else { return }
             self.player.time = VLCTime(int: Int32(target * 1000))
             self.currentTime = target
+            self.lastPosition = self.duration > 0 ? min(max(target / self.duration, 0), 1) : 0
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: applySeek)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             guard let self else { return }
             self.player.time = VLCTime(int: Int32(target * 1000))
-            self.player.pause()
-            self.status = .paused
-            self.isPlaying = false
-            self.isBuffering = false
             self.currentTime = target
+            self.lastPosition = self.duration > 0 ? min(max(target / self.duration, 0), 1) : 0
+            if !self.stopping, self.player.isPlaying {
+                self.status = .playing
+                self.isPlaying = true
+            }
+            self.isBuffering = false
         }
     }
 
