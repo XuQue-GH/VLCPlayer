@@ -188,7 +188,7 @@ struct PlayerStage: View {
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
             engine.start()
             scrubPreview.prepare(duration: displayDuration)
-            scheduleHide(after: 3.6)
+            scheduleHide()
         }
         .onDisappear {
             chromeState.hidden = false
@@ -752,7 +752,7 @@ struct PlayerStage: View {
         scheduleHide()
     }
 
-    private func scheduleHide(after seconds: Double = 3.2) {
+    private func scheduleHide(after seconds: Double = 5) {
         hideTask?.cancel()
         guard !locked, engine.isPlaying else { return }
         let task = DispatchWorkItem {
