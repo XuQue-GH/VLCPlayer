@@ -184,6 +184,7 @@ struct PlayerStage: View {
         }
         .onAppear {
             chromeState.hidden = !controlsVisible
+            probeTogglesIfNeeded()
             engine.onEnd = { handleEnd() }
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
             engine.start()
@@ -629,6 +630,13 @@ struct PlayerStage: View {
                     .onChanged { value in dragChanged(value, size: size) }
                     .onEnded { value in dragEnded(value, size: size) }
             )
+    }
+
+    private func probeTogglesIfNeeded() {
+        #if DEBUG
+        guard ProcessInfo.processInfo.arguments.contains("-probeToggle") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9) { toggleControls() }
+        #endif
     }
 
     private func toggleControls() {

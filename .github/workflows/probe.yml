@@ -1,0 +1,68 @@
+name: Probe status bar
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: xcodebuild -version
+
+      - name: Install tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v pod >/dev/null || brew install cocoapods
+
+      - name: Generate project
+        run: |
+          xcodegen generate
+          pod install
+
+      - name: Build simulator app
+        run: |
+          xcodebuild -workspace VLCPlayer.xcworkspace -scheme VLCPlayer \
+            -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+
+      - name: Run probe
+        run: |
+          set -x
+          xcrun simctl list devices available | head -40
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          for k,v in d.items():
+              for dev in v:
+                  if dev.get('isAvailable') and dev['name'].startswith('iPhone'):
+                      print(dev['udid']); raise SystemExit
+          ")
+          echo "UDID=$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/VLCPlayer.app
+          xcrun simctl launch "$UDID" com.personal.vlcplayer -smokePlayer -probeToggle
+          sleep 3
+          xcrun simctl io "$UDID" screenshot vis.png
+          sleep 5
+          xcrun simctl io "$UDID" screenshot hidden.png
+          sleep 3
+          xcrun simctl io "$UDID" screenshot back.png
+          sleep 6
+          xcrun simctl io "$UDID" screenshot after.png
+          ls -lh *.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe-shots
+          path: "*.png"
+          if-no-files-found: error
