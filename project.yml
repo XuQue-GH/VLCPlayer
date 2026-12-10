@@ -20,8 +20,8 @@ targets:
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleLocalizations:
           - zh-Hans
-        CFBundleShortVersionString: "0.4.2"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "0.4.3"
+        CFBundleVersion: "9"
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:
@@ -66,8 +66,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.personal.vlcplayer
-        MARKETING_VERSION: "0.4.2"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "0.4.3"
+        CURRENT_PROJECT_VERSION: "9"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: ""

@@ -165,6 +165,9 @@ struct PlayerStage: View {
                 }
 
                 if locked {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { flash("lock.fill", "已锁定 · 点顶部解锁") }
                     lockedPill
                 } else if controlsVisible {
                     chrome
@@ -571,17 +574,21 @@ struct PlayerStage: View {
                 HStack(spacing: 7) {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11, weight: .bold))
-                    Text("已锁定 · 点按解锁")
+                    Text("已锁定")
                         .font(.system(size: 12, weight: .semibold))
+                    Text("解锁")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(VLCTheme.orange)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 15)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 13)
                 .background(.ultraThinMaterial)
                 .clipShape(Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.top, 10)
+            .contentShape(Capsule())
+            .padding(.top, 12)
             Spacer()
         }
     }
