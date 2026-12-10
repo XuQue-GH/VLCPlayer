@@ -66,8 +66,7 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         }
 
         player.delegate = self
-        player.timeChangeUpdateInterval = 0.2
-        player.videoFitMode = .smaller
+        player.scaleFactor = 0
         player.media = VLCMedia(url: url)
     }
 
@@ -145,9 +144,9 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     func skip(_ seconds: Double) {
         guard duration > 0 else {
             if seconds < 0 {
-                player.jumpBackward(-seconds)
+                player.jumpBackward(Int32((-seconds).rounded()))
             } else {
-                player.jumpForward(seconds)
+                player.jumpForward(Int32(seconds.rounded()))
             }
             return
         }
@@ -195,21 +194,26 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     func attach(_ view: UIView) {
         view.backgroundColor = .black
         view.clipsToBounds = true
+        drawableView = view
         player.drawable = view
+        applyFitMode()
     }
 
     func detach(_ view: UIView) {
         if let current = player.drawable as? UIView, current === view {
             player.drawable = nil
         }
+        if drawableView === view {
+            drawableView = nil
+        }
     }
 
     // MARK: - VLCMediaPlayerDelegate
 
-    func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
+    func mediaPlayerStateChanged(_ aNotification: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            switch newState {
+            switch self.player.state {
             case .opening:
                 self.status = .opening
                 self.isBuffering = true
@@ -274,9 +278,12 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         }
 
         videoSize = player.videoSize
+        if fitMode == .fill {
+            applyFitMode()
+        }
         isPlaying = player.isPlaying
         isSeekable = player.isSeekable
-        lastPosition = player.position
+        lastPosition = Double(player.position)
 
         if player.isPlaying {
             if status == .opening || status == .paused {
@@ -299,8 +306,21 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         onEnd?()
     }
 
+    private var drawableView: UIView?
+
     private func applyFitMode() {
-        player.videoFitMode = fitMode == .fit ? .smaller : .larger
+        guard let view = drawableView, videoSize.width > 0, videoSize.height > 0 else {
+            player.scaleFactor = 0
+            return
+        }
+        if fitMode == .fit {
+            player.scaleFactor = 0
+            return
+        }
+        let screenScale = view.window?.screen.scale ?? UIScreen.main.scale
+        let widthScale = (view.bounds.width * screenScale) / videoSize.width
+        let heightScale = (view.bounds.height * screenScale) / videoSize.height
+        player.scaleFactor = Float(max(widthScale, heightScale))
     }
 
     private func activateAudio() {
