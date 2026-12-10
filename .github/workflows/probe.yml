@@ -34,10 +34,23 @@ jobs:
         id: pick
         run: |
           set -e
-          xcrun simctl list devices available | grep iPhone | head -10
-          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}")
+          xcrun simctl list devices available -j > /tmp/devices.json
+          python3 - <<'PY'
+import json
+d=json.load(open('/tmp/devices.json'))['devices']
+best=None
+for runtime, devices in d.items():
+    for dev in devices:
+        if dev.get('isAvailable') and dev['name'].startswith('iPhone'):
+            score = 2 if 'iOS-18' in runtime else (1 if 'iOS-17' in runtime else 0)
+            if best is None or score > best[0]:
+                best = (score, runtime, dev['name'], dev['udid'])
+print(best)
+open('/tmp/udid','w').write(best[3] if best else '')
+PY
+          UDID=$(cat /tmp/udid)
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          echo "UDID=$UDID"
+          echo "picked $UDID"
 
       - name: Boot device
         run: |
