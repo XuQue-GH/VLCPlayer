@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
 
 struct PlaylistRequest: Identifiable {
     let id = UUID()
@@ -10,6 +12,7 @@ struct HomeView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.scenePhase) private var scenePhase
     @State private var showImporter = false
+    @State private var photoSelections: [PhotosPickerItem] = []
     @State private var playerRequest: PlaylistRequest?
     @State private var importing = false
 
@@ -63,6 +66,10 @@ struct HomeView: View {
             case .failure(let error):
                 library.errorMessage = "打开文件失败：\(error.localizedDescription)"
             }
+        }
+        .onChange(of: photoSelections) { selections in
+            guard !selections.isEmpty else { return }
+            importPhotos(selections)
         }
         .fullScreenCover(item: $playerRequest) { request in
             PlayerScreen(items: request.items, startIndex: request.startIndex)
@@ -157,6 +164,39 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
 
+            PhotosPicker(
+                selection: $photoSelections,
+                maxSelectionCount: 9,
+                matching: .videos
+            ) {
+                HStack(spacing: 14) {
+                    Image(systemName: "photo.stack.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(VLCTheme.orange)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(VLCTheme.orange.opacity(0.12)))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("从相册导入")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                        Text("选照片里的视频，支持一次选多个")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(VLCTheme.textDim)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(VLCTheme.textFaint)
+                }
+                .padding(16)
+                .background(VLCTheme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
             Button {
                 openSample()
             } label: {
@@ -171,7 +211,7 @@ struct HomeView: View {
                         Text("先试一段")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(.white)
-                        Text("内置 10 秒测试片段，不导入文件也能播")
+                        Text("内置 10 秒测试片段，不导入也能播")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(VLCTheme.textDim)
                     }
@@ -236,7 +276,7 @@ struct HomeView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
             }
-            Text("点上面的「打开视频」，或者在「文件」App 里把视频拖进「VLC 播放器」文件夹。")
+            Text("点上面的「打开视频」或「从相册导入」；也可以在「文件」App 里把视频拖进「VLC 播放器」文件夹。")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(VLCTheme.textDim)
                 .fixedSize(horizontal: false, vertical: true)
@@ -277,6 +317,32 @@ struct HomeView: View {
         }
     }
 
+    private func importPhotos(_ selections: [PhotosPickerItem]) {
+        importing = true
+        Task {
+            var tempURLs: [URL] = []
+            for selection in selections {
+                if let movie = try? await selection.loadTransferable(type: PhotoMovie.self) {
+                    tempURLs.append(movie.url)
+                }
+            }
+
+            let items = await library.importURLs(tempURLs)
+            for url in tempURLs {
+                try? FileManager.default.removeItem(at: url)
+            }
+
+            importing = false
+            photoSelections = []
+
+            if !items.isEmpty {
+                playerRequest = PlaylistRequest(items: items, startIndex: 0)
+            } else {
+                library.errorMessage = "相册里的视频没有读出来。可能是 iCloud 视频还没下载到本机，或格式不受支持。"
+            }
+        }
+    }
+
     private func openSample() {
         Task {
             guard let sample = await library.sampleItem() else {
@@ -284,6 +350,23 @@ struct HomeView: View {
                 return
             }
             playerRequest = PlaylistRequest(items: [sample], startIndex: 0)
+        }
+    }
+}
+
+
+private struct PhotoMovie: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .movie) { movie in
+            SentTransferredFile(movie.url)
+        } importing: { received in
+            let ext = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
+            let destination = FileManager.default.temporaryDirectory
+                .appendingPathComponent("vlc-photo-\(UUID().uuidString).\(ext)")
+            try FileManager.default.copyItem(at: received.file, to: destination)
+            return Self(url: destination)
         }
     }
 }
