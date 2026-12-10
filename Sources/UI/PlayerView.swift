@@ -184,9 +184,11 @@ struct PlayerStage: View {
         .background(Color.black)
         .onChange(of: controlsVisible) { visible in
             chromeState.hidden = !visible
+            StatusBarCenter.shared.set(hidden: !visible, hideHomeIndicator: true)
         }
         .onAppear {
             chromeState.hidden = !controlsVisible
+            StatusBarCenter.shared.set(hidden: !controlsVisible, hideHomeIndicator: true)
             probeTogglesIfNeeded()
             engine.onEnd = { handleEnd() }
             engine.fitMode = PlayerFitMode(rawValue: fitRaw) ?? .fit
@@ -196,6 +198,7 @@ struct PlayerStage: View {
         }
         .onDisappear {
             chromeState.hidden = false
+            StatusBarCenter.shared.reset()
             cancelHide()
             hudTask?.cancel()
             engine.onEnd = nil

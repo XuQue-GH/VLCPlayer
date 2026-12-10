@@ -30,9 +30,6 @@ final class PlayerHostController: UIHostingController<PlayerScreen> {
             )
         )
         view.backgroundColor = .black
-        chromeState.onChange = { hidden in
-            StatusBarCenter.shared.set(hidden: hidden, hideHomeIndicator: hidden)
-        }
     }
 
     @available(*, unavailable)
