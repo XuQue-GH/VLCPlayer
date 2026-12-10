@@ -225,6 +225,8 @@ final class ScrubPreviewStore: ObservableObject {
     private var exactTask: Task<Void, Never>?
     private var latestKey: Int?
     private var prepared = false
+    private var warmStarted = false
+    private var preparedDuration: Double = 0
 
     init(url: URL) {
         self.url = url
@@ -239,24 +241,10 @@ final class ScrubPreviewStore: ObservableObject {
         guard !prepared, duration.isFinite, duration > 0 else { return }
         prepared = true
 
+        preparedDuration = duration
         let asset = AVURLAsset(url: url)
-        let coarse = Self.makeGenerator(asset: asset)
-        let exact = Self.makeGenerator(asset: asset)
-        coarseGenerator = coarse
-        exactGenerator = exact
-
-        warmTask = Task { [weak self] in
-            for bucket in stride(from: 0, through: 100, by: 5) {
-                guard !Task.isCancelled else { return }
-                guard let self else { return }
-                let seconds = min(duration * Double(bucket) / 100.0, max(0, duration - 0.05))
-                let time = CMTime(seconds: seconds, preferredTimescale: 600)
-                guard let result = try? await coarse.image(at: time) else { continue }
-                guard !Task.isCancelled else { return }
-                self.coarseCache[bucket] = UIImage(cgImage: result.image)
-                self.publishNearest()
-            }
-        }
+        coarseGenerator = Self.makeGenerator(asset: asset)
+        exactGenerator = Self.makeGenerator(asset: asset)
     }
 
     func update(time: Double, duration: Double) {
@@ -275,6 +263,12 @@ final class ScrubPreviewStore: ObservableObject {
         exactTask?.cancel()
         guard prepared, let exactGenerator else { return }
 
+        if !warmStarted {
+            warmStarted = true
+            startWarm()
+        }
+
+        exactGenerator.cancelAllCGImageGeneration()
         let seconds = min(max(0, time), max(0, duration - 0.05))
         let target = CMTime(seconds: seconds, preferredTimescale: 600)
         exactTask = Task { [weak self] in
@@ -294,6 +288,23 @@ final class ScrubPreviewStore: ObservableObject {
         exactTask?.cancel()
         exactTask = nil
         latestKey = nil
+    }
+
+    private func startWarm() {
+        guard let coarseGenerator, preparedDuration > 0 else { return }
+        let duration = preparedDuration
+        warmTask = Task(priority: .utility) { [weak self] in
+            for bucket in stride(from: 0, through: 100, by: 5) {
+                guard !Task.isCancelled else { return }
+                guard let self else { return }
+                let seconds = min(duration * Double(bucket) / 100.0, max(0, duration - 0.05))
+                let time = CMTime(seconds: seconds, preferredTimescale: 600)
+                guard let result = try? await coarseGenerator.image(at: time) else { continue }
+                guard !Task.isCancelled else { return }
+                self.coarseCache[bucket] = UIImage(cgImage: result.image)
+                self.publishNearest()
+            }
+        }
     }
 
     private func publishNearest() {
