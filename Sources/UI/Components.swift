@@ -1,0 +1,140 @@
+import SwiftUI
+import AVFoundation
+import UIKit
+
+struct VideoRow: View {
+    let item: VideoItem
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 13) {
+                ThumbnailView(item: item)
+                    .frame(width: 112, height: 63)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(.white.opacity(0.10), lineWidth: 0.5)
+                    }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(item.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Text(item.subtitle)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(VLCTheme.textDim)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                ZStack {
+                    Circle()
+                        .fill(VLCTheme.orange.opacity(0.12))
+                        .frame(width: 34, height: 34)
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(VLCTheme.orange)
+                }
+            }
+            .padding(12)
+            .background(VLCTheme.card)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ThumbnailView: View {
+    let item: VideoItem
+    @StateObject private var loader = ThumbnailLoader()
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(white: 0.16), Color(white: 0.08)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            if let image = loader.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                VStack(spacing: 5) {
+                    Image(systemName: "film.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(VLCTheme.orange.opacity(0.78))
+                    Text(item.fileExtension.isEmpty ? "VIDEO" : item.fileExtension.uppercased())
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(VLCTheme.textFaint)
+                }
+            }
+        }
+        .clipped()
+        .onAppear {
+            loader.load(url: item.url)
+        }
+    }
+}
+
+struct ScrubBar: View {
+    let progress: Double
+    let enabled: Bool
+    let onScrub: (Double) -> Void
+    let onCommit: (Double) -> Void
+
+    @State private var dragging = false
+    @State private var localValue: Double = 0
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let shown = max(0, min(1, dragging ? localValue : progress))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.16))
+                    .frame(height: 4)
+                Capsule()
+                    .fill(VLCTheme.orange)
+                    .frame(width: width * shown, height: 4)
+
+                Circle()
+                    .fill(.white)
+                    .frame(width: dragging ? 16 : 12, height: dragging ? 16 : 12)
+                    .overlay {
+                        Circle().stroke(.black.opacity(0.20), lineWidth: 0.5)
+                    }
+                    .position(x: width * shown, y: proxy.size.height / 2)
+                    .shadow(color: .black.opacity(0.28), radius: 3, y: 1)
+            }
+            .frame(height: proxy.size.height)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard enabled else { return }
+                        if !dragging {
+                            dragging = true
+                            localValue = progress
+                        }
+                        let next = max(0, min(1, value.location.x / width))
+                        localValue = next
+                        onScrub(next)
+                    }
+                    .onEnded { value in
+                        guard enabled else { return }
+                        let next = max(0, min(1, value.location.x / width))
+                        dragging = false
+                        onCommit(next)
+                    }
+            )
+        }
+        .frame(height: 26)
+        .opacity(enabled ? 1 : 0.45)
+    }
+}

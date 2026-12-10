@@ -1,0 +1,8 @@
+build/
+Pods/
+VLCPlayer.xcodeproj/
+VLCPlayer.xcworkspace/
+Podfile.lock
+DerivedData/
+*.ipa
+Payload/

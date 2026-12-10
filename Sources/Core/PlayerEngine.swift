@@ -1,0 +1,315 @@
+import Foundation
+import UIKit
+import AVFoundation
+import MobileVLCKit
+
+enum PlayerFitMode: String, CaseIterable {
+    case fit
+    case fill
+}
+
+final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
+    enum Status: Equatable {
+        case idle
+        case opening
+        case playing
+        case paused
+        case ended
+        case failed
+    }
+
+    @Published private(set) var status: Status = .idle
+    @Published private(set) var currentTime: Double = 0
+    @Published private(set) var duration: Double = 0
+    @Published private(set) var isPlaying = false
+    @Published private(set) var isBuffering = false
+    @Published private(set) var isSeekable = true
+    @Published private(set) var errorText: String?
+    @Published private(set) var videoSize: CGSize = .zero
+
+    @Published var isMuted = false {
+        didSet { player.audio?.isMuted = isMuted }
+    }
+    @Published var volume: Int = 100 {
+        didSet { player.audio?.volume = Int32(max(0, min(100, volume))) }
+    }
+    @Published var speed: Float = 1.0 {
+        didSet {
+            player.rate = speed
+            UserDefaults.standard.set(Double(speed), forKey: Self.speedKey)
+        }
+    }
+    @Published var fitMode: PlayerFitMode = .fit {
+        didSet { applyFitMode() }
+    }
+
+    var onEnd: (() -> Void)?
+
+    let player = VLCMediaPlayer()
+    private let url: URL
+    private var timer: Timer?
+    private var started = false
+    private var stopping = false
+    private var lastPosition: Double = 0
+    private var wasPlaying = false
+
+    private static let speedKey = "vlcplayer.speed"
+
+    init(url: URL, fallbackDuration: Double? = nil) {
+        self.url = url
+        duration = max(0, fallbackDuration ?? 0)
+        super.init()
+
+        let savedSpeed = UserDefaults.standard.double(forKey: Self.speedKey)
+        if savedSpeed >= 0.5, savedSpeed <= 2.0 {
+            speed = Float(savedSpeed)
+        }
+
+        player.delegate = self
+        player.timeChangeUpdateInterval = 0.2
+        player.videoFitMode = .smaller
+        player.media = VLCMedia(url: url)
+    }
+
+    deinit {
+        timer?.invalidate()
+        stopping = true
+        player.stop()
+    }
+
+    func start() {
+        guard !started else {
+            player.play()
+            return
+        }
+        started = true
+        stopping = false
+        errorText = nil
+        status = .opening
+        isBuffering = true
+        activateAudio()
+        UIApplication.shared.isIdleTimerDisabled = true
+        applyFitMode()
+        player.play()
+        startTimer()
+    }
+
+    func stop() {
+        stopping = true
+        timer?.invalidate()
+        timer = nil
+        player.stop()
+        player.drawable = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        deactivateAudio()
+    }
+
+    func retry() {
+        stopping = false
+        errorText = nil
+        status = .opening
+        isBuffering = true
+        player.media = VLCMedia(url: url)
+        player.play()
+        startTimer()
+    }
+
+    func togglePlay() {
+        if status == .failed {
+            retry()
+            return
+        }
+        if status == .ended {
+            replay()
+            return
+        }
+        if player.isPlaying {
+            player.pause()
+            status = .paused
+            isPlaying = false
+        } else {
+            player.play()
+            status = .playing
+            isPlaying = true
+        }
+    }
+
+    func replay() {
+        player.time = VLCTime(int: 0)
+        player.play()
+        currentTime = 0
+        status = .playing
+        isPlaying = true
+    }
+
+    func skip(_ seconds: Double) {
+        guard duration > 0 else {
+            if seconds < 0 {
+                player.jumpBackward(-seconds)
+            } else {
+                player.jumpForward(seconds)
+            }
+            return
+        }
+        seek(to: currentTime + seconds)
+    }
+
+    func seek(to seconds: Double) {
+        let target: Double
+        if duration > 0 {
+            target = min(max(0, seconds), duration)
+        } else {
+            target = max(0, seconds)
+        }
+        player.time = VLCTime(int: Int32(target * 1000))
+        currentTime = target
+        if status == .ended {
+            status = .paused
+        }
+    }
+
+    func setVolume(_ value: Double) {
+        let next = Int(max(0, min(100, value)))
+        volume = next
+        player.audio?.volume = Int32(next)
+        if isMuted, next > 0 {
+            isMuted = false
+        }
+    }
+
+    func toggleMute() {
+        isMuted.toggle()
+        player.audio?.isMuted = isMuted
+    }
+
+    func cycleSpeed() {
+        let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+        let index = speeds.firstIndex(where: { abs($0 - speed) < 0.01 }) ?? 2
+        speed = speeds[(index + 1) % speeds.count]
+    }
+
+    func toggleFit() {
+        fitMode = fitMode == .fit ? .fill : .fit
+    }
+
+    func attach(_ view: UIView) {
+        view.backgroundColor = .black
+        view.clipsToBounds = true
+        player.drawable = view
+    }
+
+    func detach(_ view: UIView) {
+        if let current = player.drawable as? UIView, current === view {
+            player.drawable = nil
+        }
+    }
+
+    // MARK: - VLCMediaPlayerDelegate
+
+    func mediaPlayerStateChanged(_ newState: VLCMediaPlayerState) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch newState {
+            case .opening:
+                self.status = .opening
+                self.isBuffering = true
+            case .playing:
+                self.status = .playing
+                self.isPlaying = true
+                self.isBuffering = false
+                self.errorText = nil
+            case .paused:
+                self.status = .paused
+                self.isPlaying = false
+                self.isBuffering = false
+            case .stopped:
+                self.isPlaying = false
+                self.isBuffering = false
+                guard !self.stopping else { return }
+                if self.lastPosition >= 0.97 || self.player.position >= 0.97 {
+                    self.finish()
+                }
+            case .error:
+                self.status = .failed
+                self.isPlaying = false
+                self.isBuffering = false
+                self.errorText = "VLC 无法打开这个文件。可能是文件损坏，或少见的编码组合。"
+            default:
+                break
+            }
+        }
+    }
+
+    func mediaPlayerTimeChanged(_ aNotification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let time = Double(self.player.time.intValue) / 1000
+            if time.isFinite, time >= 0 {
+                self.currentTime = time
+            }
+        }
+    }
+
+    // MARK: - Private
+
+    private func startTimer() {
+        timer?.invalidate()
+        let next = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.tick()
+        }
+        RunLoop.main.add(next, forMode: .common)
+        timer = next
+    }
+
+    private func tick() {
+        let seconds = Double(player.time.intValue) / 1000
+        if seconds.isFinite, seconds >= 0 {
+            currentTime = seconds
+        }
+
+        let length = Double(player.media?.length.intValue ?? 0) / 1000
+        if length.isFinite, length > 0 {
+            duration = length
+        }
+
+        videoSize = player.videoSize
+        isPlaying = player.isPlaying
+        isSeekable = player.isSeekable
+        lastPosition = player.position
+
+        if player.isPlaying {
+            if status == .opening || status == .paused {
+                status = .playing
+            }
+            isBuffering = false
+        } else if wasPlaying, status == .playing {
+            if lastPosition >= 0.97 || (duration > 0 && currentTime >= duration - 1) {
+                finish()
+            }
+        }
+        wasPlaying = player.isPlaying
+    }
+
+    private func finish() {
+        guard !stopping, status != .ended else { return }
+        status = .ended
+        isPlaying = false
+        isBuffering = false
+        onEnd?()
+    }
+
+    private func applyFitMode() {
+        player.videoFitMode = fitMode == .fit ? .smaller : .larger
+    }
+
+    private func activateAudio() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+        try? session.setActive(true)
+    }
+
+    private func deactivateAudio() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+}
