@@ -76,7 +76,7 @@ final class PlayerEngine: NSObject, ObservableObject, VLCMediaPlayerDelegate {
             queue: .main
         ) { [weak self] note in
             guard let self,
-                  let raw = (note.userInfo?[AVAudioSession.interruptionTypeKey] as? NSNumber)?.uintValue,
+                  let raw = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? NSNumber)?.uintValue,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
             switch type {
             case .began:
